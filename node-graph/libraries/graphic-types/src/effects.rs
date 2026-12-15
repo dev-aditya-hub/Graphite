@@ -243,15 +243,34 @@ pub const BEVEL_FOOT_FADE: f64 = 0.12;
 /// For PSD interop, the offsets from each pixel toward its right and lower neighbors at which an antialiased contour samples it, nine in all.
 pub const ANTIALIASED_CONTOUR_OFFSETS: [f64; 3] = [0., 1. / 3., 2. / 3.];
 
-/// Where a bevel's height `t` (0 at the foot of its slope and 1 on its top) falls along its contour, given the `range` percentage of the slope the contour spans.
+/// The part of a bevel's height, which is centered on the edge, that the slopes it lights take up, from their foot to their top.
+/// An inner bevel's lie above the edge and an outer bevel's below it, each spanning half the height, while an emboss lights both halves.
+pub fn slope_band(style: BevelStyle) -> (f64, f64) {
+	match style {
+		BevelStyle::InnerBevel => (0.5, 1.),
+		BevelStyle::OuterBevel => (0., 0.5),
+		BevelStyle::Emboss | BevelStyle::PillowEmboss => (0., 1.),
+	}
+}
+
+/// Where a bevel's height `t` (0 at the foot of its edge-centered height and 1 at its top) falls along its contour, given the `range` percentage of the slope the contour spans.
 /// For PSD interop, an inner bevel's contour spans the range down from the top, an outer bevel's spans it up from the foot, and an emboss's spans the whole slope.
+/// The height is measured across the slope the style lights, which is half of it for an inner or outer bevel, so a range of 100 spans their slope rather than twice it.
 pub fn slope_contour_input(t: f64, style: BevelStyle, range: f64) -> f64 {
 	let range = range.clamp(1., 100.) / 100.;
+	let (foot, top) = slope_band(style);
+	let slope = (t - foot) / (top - foot);
 	match style {
-		BevelStyle::InnerBevel => 1. - (1. - t) / range,
-		BevelStyle::OuterBevel => t / range,
-		BevelStyle::Emboss | BevelStyle::PillowEmboss => t,
+		BevelStyle::InnerBevel => 1. - (1. - slope) / range,
+		BevelStyle::OuterBevel => slope / range,
+		BevelStyle::Emboss | BevelStyle::PillowEmboss => slope,
 	}
+}
+
+/// A bevel's height from what its contour `shaped`, back across the slope the style lights, so a straight contour spanning that whole slope leaves the height as it was.
+pub fn slope_contour_output(shaped: f64, style: BevelStyle) -> f64 {
+	let (foot, top) = slope_band(style);
+	foot + shaped * (top - foot)
 }
 
 /// Whether a bevel's contour reshapes its slopes, as any curve does, and a straight one does when it spans part of an inner or outer bevel's slopes.
@@ -1454,10 +1473,26 @@ mod tests {
 
 	#[test]
 	fn bevel_contours_continue_straight_past_their_ends() {
+		// A contour of the whole range spans the slope each style lights, which lies above the edge for an inner bevel and below it for an outer one
+		assert_eq!(slope_contour_input(0.5, BevelStyle::InnerBevel, 100.), 0.);
+		assert_eq!(slope_contour_input(1., BevelStyle::InnerBevel, 100.), 1.);
+		assert_eq!(slope_contour_input(0., BevelStyle::OuterBevel, 100.), 0.);
+		assert_eq!(slope_contour_input(0.5, BevelStyle::OuterBevel, 100.), 1.);
+
 		// Inner and outer bevels map the range down from the top and up from the foot, while an emboss maps its whole slope
-		assert_eq!(slope_contour_input(0.75, BevelStyle::InnerBevel, 50.), 0.5);
-		assert_eq!(slope_contour_input(0.25, BevelStyle::OuterBevel, 50.), 0.5);
+		assert_eq!(slope_contour_input(0.75, BevelStyle::InnerBevel, 50.), 0.);
+		assert_eq!(slope_contour_input(0.25, BevelStyle::OuterBevel, 50.), 1.);
 		assert_eq!(slope_contour_input(0.3, BevelStyle::Emboss, 25.), 0.3);
+
+		// A straight contour across the whole slope leaves every style's height as it was, all along the slope it lights
+		for style in [BevelStyle::InnerBevel, BevelStyle::OuterBevel, BevelStyle::Emboss] {
+			let (foot, top) = slope_band(style);
+			for along in [0., 0.5, 1.] {
+				let t = foot + along * (top - foot);
+				let shaped = slope_contour_output(slope_contour_input(t, style, 100.), style);
+				assert!((shaped - t).abs() < 1e-12, "{style:?} at a height of {t} became {shaped}");
+			}
+		}
 
 		// A curve dipping below 0 near its start is held flat there, and so continues flat before it
 		let dipping = TransferCurve::new(vec![DVec2::ZERO, DVec2::new(0.75, 0.), DVec2::ONE]).evaluator();

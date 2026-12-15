@@ -1487,8 +1487,9 @@ fn cpu_evaluated_effects_match_the_gpu_passes() {
 				Some(operation @ EffectOperation::Outline { .. }) if operation.drawn_paint().is_some() => 3,
 				// A texture's paint rounds to eight bits, which the two renderers can land a level apart, moving the surface by its depth times its span over 255
 				Some(EffectOperation::BevelAndEmboss { texture, .. }) if !matches!(texture, Graphic::None(_)) => 6,
-				// A slope contour steeper than a straight line amplifies the rounding of the GPU's half-float heights
-				Some(EffectOperation::BevelAndEmboss { slope_contour, .. }) if !slope_contour.is_identity() => 4,
+				// A slope contour steeper than a straight line amplifies the rounding of the GPU's half-float heights, the more so since it spans
+				// the slope the style lights: an inner or outer bevel's is half the height, so the curve bends across half as many pixels
+				Some(EffectOperation::BevelAndEmboss { slope_contour, .. }) if !slope_contour.is_identity() => 6,
 				_ => 2,
 			};
 			assert!(worst <= tolerance, "{effects:?} at fill {fill} differs from the GPU by up to {worst} levels");

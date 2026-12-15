@@ -4,7 +4,7 @@ use super::{COVERAGE_FORMAT, GRADIENT_SAMPLES, MAX_TAPS, Parameters, PassRecorde
 use core_types::transfer_curve::TransferCurve;
 use glam::{DVec2, DVec3};
 use graphic_types::BevelStyle;
-use graphic_types::effects::{BEVEL_FOOT_FADE, GlowFill, contour_end_slopes, slope_contour_reshapes};
+use graphic_types::effects::{BEVEL_FOOT_FADE, GlowFill, contour_end_slopes, slope_band, slope_contour_reshapes};
 use raster_kernels::effect_kernels::NEGLIGIBLE_LENGTH;
 
 /// An outline's coverage outside the content's edge and inside it, where it reaches, and each pixel's place across it for a contour gradient.
@@ -121,6 +121,9 @@ impl PassRecorder<'_> {
 				Some(true) => 2.,
 			},
 		];
+		// The slope the style lights, which the contour spans and its output is mapped back across
+		let (foot, top) = slope_band(surface.style);
+		taps[2] = [foot as f32, (top - foot) as f32, 0., 0.];
 		let light = light.as_vec3();
 		let parameters = Parameters {
 			values: [light.x, light.y, light.z, rise as f32],

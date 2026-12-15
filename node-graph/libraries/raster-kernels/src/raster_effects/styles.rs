@@ -6,7 +6,7 @@ use core_types::transfer_curve::{TransferCurve, TransferCurveEvaluator};
 use glam::{DVec2, DVec3};
 use graphic_types::effects::{
 	ANTIALIASED_CONTOUR_OFFSETS, BEVEL_FOOT_FADE, BevelStyle, GRADIENT_TABLE_SIZE, GlowFill, bevel_lighting, bevel_lit, contour_end_slopes, contour_gradient_position, extended_contour,
-	slope_contour_input, slope_contour_reshapes, texture_gray,
+	slope_contour_input, slope_contour_output, slope_contour_reshapes, texture_gray,
 };
 use raster_types::parallel_rows::fill_rows;
 
@@ -119,7 +119,7 @@ pub(super) fn bevel_shading(height: &Plane<f32>, surface: &BevelSurface, rise: f
 	let surface_at = |x: isize, y: isize, offset: [f64; 2]| {
 		let t = sample_between(height, x, y, offset) + 0.5;
 		let shaped = match reshaped {
-			true => extended_contour(&contour, slopes, slope_contour_input(t, surface.style, surface.slope_range)),
+			true => slope_contour_output(extended_contour(&contour, slopes, slope_contour_input(t, surface.style, surface.slope_range)), surface.style),
 			false => t,
 		};
 		shaped - surface.texture.as_ref().map_or(0., |texture| texture_depth * sample_between(texture, x, y, offset))
